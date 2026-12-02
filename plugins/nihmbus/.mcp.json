@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "nihmbus": {
+      "type": "http",
+      "url": "https://nihmbus.ai/api/mcp/mcp",
+      "headers": { "Authorization": "Bearer ${NIHMBUS_API_KEY}" }
+    }
+  }
+}

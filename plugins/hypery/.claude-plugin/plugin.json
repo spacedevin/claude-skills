@@ -1,0 +1,10 @@
+{
+  "name": "hypery",
+  "version": "1.0.0",
+  "description": "Use Hypery (hypery.ai) as the backend for apps Claude Code builds (sign-in, teams, 1,000+ AI models, images, per-user storage and billing with one public client ID), and generate text, images, video, music, speech and embeddings with any Hypery model from Claude Code.",
+  "author": { "name": "Space Devin", "url": "https://github.com/spacedevin" },
+  "homepage": "https://hypery.ai",
+  "repository": "https://github.com/spacedevin/claude-skills",
+  "license": "MIT",
+  "keywords": ["hypery", "oauth", "sign-in", "device-flow", "ai-gateway", "openai-compatible", "billing", "credits", "agents", "image-generation", "video-generation", "text-to-speech"]
+}

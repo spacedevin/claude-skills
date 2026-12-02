@@ -1,0 +1,10 @@
+{
+  "name": "dune",
+  "version": "1.0.0",
+  "description": "Use the Dune IDE from Claude Code: the dune CLI, Dune Cloud workspaces and cloud agents, cloud Macs and the iOS simulator, self-hosted dune-server, and skills for Dune's built-in agent.",
+  "author": { "name": "Space Devin", "url": "https://github.com/spacedevin" },
+  "homepage": "https://dune.you",
+  "repository": "https://github.com/spacedevin/claude-skills",
+  "license": "MIT",
+  "keywords": ["dune", "ide", "editor", "cli", "cloud-workspaces", "remote-development", "ios-simulator", "ai-agent", "skills"]
+}

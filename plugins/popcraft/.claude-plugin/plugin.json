@@ -1,0 +1,10 @@
+{
+  "name": "popcraft",
+  "version": "1.0.0",
+  "description": "Make designs, social posts and stories, motion graphics, editable UI mockups, pixel art, shaders and beat-cut video with the PopCraft CLI, REST API or web editor, from Claude Code.",
+  "author": { "name": "Space Devin", "url": "https://github.com/spacedevin" },
+  "homepage": "https://popcraft.app",
+  "repository": "https://github.com/spacedevin/claude-skills",
+  "license": "MIT",
+  "keywords": ["popcraft", "design", "motion-graphics", "social-media", "video", "pixel-art", "shaders", "templates", "cli", "mockups"]
+}

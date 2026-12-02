@@ -1,0 +1,10 @@
+{
+  "name": "nihmbus",
+  "version": "1.0.0",
+  "description": "Draft, file and schedule marketing posts (X, LinkedIn, dev.to, Product Hunt, TikTok and any site) and organize Nihmbus projects, tickets, docs and contacts from Claude Code.",
+  "author": { "name": "Space Devin", "url": "https://github.com/spacedevin" },
+  "homepage": "https://nihmbus.ai",
+  "repository": "https://github.com/spacedevin/claude-skills",
+  "license": "MIT",
+  "keywords": ["nihmbus", "marketing", "social-media", "scheduling", "x", "devto", "linkedin", "project-management"]
+}

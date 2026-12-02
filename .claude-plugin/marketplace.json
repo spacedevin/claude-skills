@@ -1,0 +1,39 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "spacedevin",
+  "description": "Claude Code skills for PopCraft (design and motion), Dune (IDE and cloud workspaces), Hypery (sign-in, AI and billing backend) and Nihmbus (marketing posts and project ops).",
+  "owner": {
+    "name": "Space Devin",
+    "url": "https://github.com/spacedevin"
+  },
+  "plugins": [
+    {
+      "name": "popcraft",
+      "source": "./plugins/popcraft",
+      "description": "Make designs, social posts, editable UI mockups, motion graphics, pixel art, shaders and beat-cut video with the PopCraft CLI, REST API or web editor.",
+      "category": "design",
+      "homepage": "https://popcraft.app"
+    },
+    {
+      "name": "dune",
+      "source": "./plugins/dune",
+      "description": "Use the Dune IDE and its CLI, Dune Cloud workspaces and cloud agents, the iOS simulator bridge and self-hosted dune-server.",
+      "category": "development",
+      "homepage": "https://dune.you"
+    },
+    {
+      "name": "hypery",
+      "source": "./plugins/hypery",
+      "description": "Use Hypery's 1,000+ models from Claude Code (Claude picks the model for text, image, video, music and speech generation, with guided sign-up), and give the apps Claude builds sign-in, teams, AI and billing with one public client ID.",
+      "category": "development",
+      "homepage": "https://hypery.ai"
+    },
+    {
+      "name": "nihmbus",
+      "source": "./plugins/nihmbus",
+      "description": "Draft, file and schedule marketing posts (X, LinkedIn, dev.to, Product Hunt, TikTok and any site), and organize Nihmbus projects, tickets, docs and contacts.",
+      "category": "productivity",
+      "homepage": "https://nihmbus.ai"
+    }
+  ]
+}
