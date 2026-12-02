@@ -27,7 +27,7 @@ These are a summary; the guide has the details.
 - Use `let` and `const` only; there is no `var`, no hoisting and no temporal dead zone.
 - There is no `this`, `class`, `super` or prototypes. Use plain objects, plain arrays and functions.
 - Functions: `fn name(a, b) { … }`, `fn f(x) = x * 2` (single expression), arrows, `async fn` with `await`.
-- **Always use braces** for blocks, and parentheses around conditions: `if (c) { … }`. Up to 4.2.x, indentation-based blocks don't work (a braceless `fn` body swallows the rest of the file), keywords can't follow `.` (write `Symbol["for"](k)`), and `for…of` heads can't destructure (use `for (const e of xs) { let k = e[0] }`). The release after 4.2.x is set to fix all three, along with computed keys, `switch` fall-through and `catch {}` ([tishlang/tish#798](https://github.com/tishlang/tish/pull/798)). Check `tish --version` before relying on them.
+- **Always use braces** for blocks, and parentheses around conditions: `if (c) { … }`. Up to 4.2.x, indentation-based blocks don't work (a braceless `fn` body swallows the rest of the file) and keywords can't follow `.` (write `Symbol["for"](k)`); [tishlang/tish#798](https://github.com/tishlang/tish/pull/798) fixes both. `for…of` heads can't destructure (use `for (const e of xs) { let k = e[0] }`), and `switch` cases don't fall through: that's Tish, not a bug.
 - If the top level declares `fn main()` and never calls it, Tish calls it automatically.
 - **I/O is feature-gated.** `http` (fetch, serve, Promise, timers), `fs`, `process` and `regex` are opt-in. A binary only has the capabilities it was built with (`--feature`).
 - Types are optional TypeScript-style annotations, checked gradually (`tish build --check warn|error`). On the native Rust backend they also make code faster: typed `number[]` becomes `Vec<f64>`, for example.
@@ -91,7 +91,7 @@ Read each repo's README before using its API; the language guide doesn't cover i
 | `undefined` is not defined, or `this` errors | JS habits. Use `null`, and plain objects instead of classes. |
 | `fetch`/`serve`/`readFile` missing in the built binary | It was built without `--feature http` / `fs`. |
 | Wrong nesting or odd block behavior | Indentation-based blocks. Use braces everywhere, and check with `tish dump-ast`. |
-| `tish run` works but `tish build` fails or behaves differently | Backend difference: for example, up to 4.2.x, regex literals can break the native build and `argv` indexes differ between `run` and a built binary (later versions add `process.args`). Narrow it down with a tiny repro, and work around it, e.g. scan characters instead of using a regex. |
+| `tish run` works but `tish build` fails or behaves differently | Backend difference: for example, up to 4.2.x, regex literals can break the native build; `argv` indexes differ between `run` and a built binary (later versions add `process.args`, the same everywhere). Narrow it down with a tiny repro, and work around it, e.g. scan characters instead of using a regex. |
 | `cargo:` import fails | It only works with `--target native --native-backend rust`, and needs `package.json` → `tish.rustDependencies`. |
 | Tests pass with `node` but fail with `tish test` | `tish test` runs the Tish VM, not JavaScript. |
 | The guide says a feature doesn't exist | Check with `tish run`; the guide may be stale. |
