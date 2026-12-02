@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, height=720">
+<title>claude-skills stage</title>
+<style>
+  :root { --bg:#0c0b10; --panel:#15141c; --panel2:#1c1b25; --line:#2a2834; --text:#f4f2f8; --dim:#9a96a8; --faint:#5d5a6b; --accent:#ff5ca8; --claude:#d97757; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  #root { position: absolute; inset: 0; }
+  #glow { position: absolute; inset: -200px; pointer-events: none; }
+  #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+  .abs { position: absolute; }
+
+  /* header */
+  .chip { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-radius: 99px; background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.10); font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  .chip i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
+  .tagline { font-size: 34px; font-weight: 750; letter-spacing: -.6px; line-height: 1.12; }
+  .tagline em { font-style: normal; color: var(--accent); }
+
+  /* ask bubble */
+  .ask { border-radius: 18px; padding: 14px 20px 16px; background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.05));
+    border: 1px solid rgba(255,255,255,.12); font-size: 20px; line-height: 1.3; font-weight: 520; }
+  .ask small { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 1.6px; color: var(--dim); margin-bottom: 6px; font-weight: 700; }
+  .caret { display: inline-block; width: 2px; height: 1.05em; background: var(--text); vertical-align: -3px; margin-left: 2px; }
+
+  /* terminal */
+  .term { border-radius: 14px; background: #0f0e14; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 30px 60px rgba(0,0,0,.45); }
+  .term .bar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #17161e; border-bottom: 1px solid var(--line);
+    font-size: 12px; color: var(--dim); }
+  .term .bar b { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .term .bar span { margin-left: 8px; }
+  .term .body { padding: 14px 16px; font-size: 13.2px; line-height: 1.62; }
+  .tl { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .tl .dot { color: var(--claude); }
+  .tl .tool { color: #f4f2f8; font-weight: 600; }
+  .tl .arg { color: #b9b4c9; }
+  .tl.res { color: var(--dim); }
+  .tl .ok { color: #3ddc97; }
+  .tl .hl { color: var(--accent); }
+  .tl.prompt { color: #f4f2f8; }
+  .tl.prompt .gt { color: var(--claude); }
+
+  /* result panel */
+  .stagecard { border-radius: 22px; background: radial-gradient(120% 90% at 70% 0%, rgba(255,255,255,.07), rgba(255,255,255,.02) 60%);
+    border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.6px; color: var(--dim); font-weight: 700; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; font-size: 13px; font-weight: 650; }
+  .caption { text-shadow: 0 4px 30px rgba(0,0,0,.8); font-size: 38px; line-height: 1.15; padding: 0 30px; font-weight: 750; letter-spacing: -.3px; text-align: center; width: 100%; }
+  .caption em { font-style: normal; color: var(--accent); }
+  .cursor { position: absolute; width: 22px; height: 22px; pointer-events: none; z-index: 50; }
+  .ripple { position: absolute; border-radius: 50%; border: 2px solid var(--accent); pointer-events: none; z-index: 49; }
+  .progress { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .progress > div { height: 100%; background: var(--accent); }
+  .check { color: #3ddc97; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="root"><div id="glow"></div></div>
+<div id="fade"></div>
+<script>
+// Every frame is a pure function of time: render(t) sets the whole scene for t ms.
+// media/render.mjs captures it frame by frame; the same script always gives the same video.
+const params = new URLSearchParams(location.search);
+const SCENE = params.get('scene') || 'hero';
+const root = document.getElementById('root');
+const glow = document.getElementById('glow');
+const fade = document.getElementById('fade');
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, p) => a + (b - a) * p;
+function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; (parent || root).appendChild(e); return e; }
+function place(e, x, y, w, h) { Object.assign(e.style, { left: x + 'px', top: y + 'px' }); if (w != null) e.style.width = w + 'px'; if (h != null) e.style.height = h + 'px'; e.classList.add('abs'); return e; }
+function show(e, p, dy = 14) { e.style.opacity = p; e.style.transform = `translateY(${(1 - p) * dy}px)`; }
+function rand(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const CURSOR_SVG = `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 2l14 9-6.5 1.4L15 20l-3 1.4-3.4-7.6L4 18z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+function makeCursor() { const c = el('div', 'cursor', root, CURSOR_SVG); const r = el('div', 'ripple', root); return { c, r }; }
+// path: [[t, x, y], ...]; clicks: [t, ...]
+function driveCursor(cur, t, path, clicks = []) {
+  let x = path[0][1], y = path[0][2], vis = t >= path[0][0] - 200 && t <= path[path.length - 1][0] + 900;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [t0, x0, y0] = path[i], [t1, x1, y1] = path[i + 1];
+    if (t >= t0 && t <= t1) { const p = eio(prog(t, t0, t1)); x = lerp(x0, x1, p); y = lerp(y0, y1, p); }
+    else if (t > t1) { x = x1; y = y1; }
+  }
+  cur.c.style.left = x + 'px'; cur.c.style.top = y + 'px'; cur.c.style.opacity = vis ? 1 : 0;
+  let rp = -1; for (const ct of clicks) if (t >= ct && t < ct + 450) rp = prog(t, ct, ct + 450);
+  if (rp >= 0) { const s = 10 + rp * 34; Object.assign(cur.r.style, { left: (x + 3 - s / 2) + 'px', top: (y + 3 - s / 2) + 'px', width: s + 'px', height: s + 'px', opacity: 1 - rp }); }
+  else cur.r.style.opacity = 0;
+  let press = 1; for (const ct of clicks) if (t >= ct - 80 && t < ct + 120) press = .86;
+  cur.c.style.transform = `scale(${press})`;
+}
+
+// ---------- shared scene frame ----------
+// A product scene: chip + tagline (top left), the ask (left), Claude Code terminal (left), result (right), closing caption.
+function frame(o) {
+  document.documentElement.style.setProperty('--accent', o.accent);
+  const chip = place(el('div', 'chip', root, `<i></i>${o.product}`), 56, 44);
+  const tag = place(el('div', 'tagline', root, o.tagline), 56, 92, 560);
+  const ask = place(el('div', 'ask', root), 56, 200, 560);
+  const askLabel = el('small', '', ask, 'You ask');
+  const askText = el('span', '', ask); const caret = el('span', 'caret', ask);
+  const term = place(el('div', 'term', root), 56, 326, 560, 350);
+  const bar = el('div', 'bar', term, `<b style="background:#ff5f57"></b><b style="background:#febc2e"></b><b style="background:#28c840"></b><span class="mono">claude — ${o.cwd || '~/my-app'}</span>`);
+  const body = el('div', 'body mono', term);
+  const lines = o.lines.map(l => { const d = el('div', 'tl ' + (l.cls || ''), body, l.html); return { ...l, d }; });
+  const card = place(el('div', 'stagecard', root), 660, 44, 564, 632);
+  const cap = place(el('div', 'caption', root, o.caption || ''), 660, 320, 564);
+  return {
+    card, cap,
+    update(t) {
+      show(chip, eo(prog(t, 100, 600)));
+      show(tag, eo(prog(t, 250, 850)));
+      show(ask, eo(prog(t, 450, 950)));
+      const n = Math.floor(clamp((t - o.typeAt) / 1000 * o.cps, 0, o.ask.length));
+      askText.textContent = o.ask.slice(0, n);
+      caret.style.opacity = (n < o.ask.length && t > 400) || Math.floor(t / 500) % 2 === 0 && n < o.ask.length ? 1 : 0;
+      show(term, eo(prog(t, o.termAt - 300, o.termAt + 200)), 20);
+      let visible = 0;
+      for (const l of lines) { const p = eo(prog(t, l.at, l.at + 220)); l.d.style.opacity = p; l.d.style.transform = `translateX(${(1 - p) * -8}px)`; l.d.style.display = t >= l.at ? 'block' : 'none'; if (t >= l.at) visible++; }
+      // keep the newest lines in view (body scrolls like a real terminal)
+      const maxLines = 12; const overflow = Math.max(0, visible - maxLines);
+      body.style.transform = `translateY(${-overflow * 21.4}px)`;
+      show(card, eo(prog(t, 500, 1100)), 24);
+      const cp = eo(prog(t, o.capAt, o.capAt + 500)); show(cap, cp, 10);
+      card.style.filter = cp > 0 ? `blur(${cp * 7}px) brightness(${1 - cp * .55})` : 'none';
+    },
+  };
+}
+const L = {
+  prompt: (s) => ({ cls: 'prompt', html: `<span class="gt">&gt;</span> ${esc(s)}` }),
+  skill: (name) => ({ html: `<span class="dot">⏺</span> <span class="tool">Skill</span><span class="arg">(${name})</span>` }),
+  tool: (tool, arg) => ({ html: `<span class="dot">⏺</span> <span class="tool">${tool}</span><span class="arg">(${esc(arg)})</span>` }),
+  res: (s, ok) => ({ cls: 'res', html: `  ⎿  ${ok ? '<span class="ok">✓</span> ' : ''}${s}` }),
+  say: (s) => ({ html: `<span class="dot">⏺</span> ${s}` }),
+};
+function timeline(start, step, items) { let t = start; return items.map(it => { const r = { ...it, at: t }; t += it.wait ?? step; return r; }); }
+function setGlow(color, t, x = 75, y = 20) { glow.style.background = `radial-gradient(700px 500px at ${x + Math.sin(t / 2400) * 3}% ${y + Math.cos(t / 2900) * 4}%, ${color}22, transparent 70%), radial-gradient(600px 500px at 10% 100%, ${color}14, transparent 70%)`; }
+
+// ---------- scenes ----------
+const SCENES = {};
+
+// ======== PopCraft ========
+SCENES.popcraft = { dur: 13000, build() {
+  const accent = '#ff5ca8';
+  const lines = timeline(2500, 700, [
+    { ...L.skill('popcraft'), wait: 600 },
+    { ...L.tool('Bash', 'popcraft new launch.popcraft'), wait: 450 },
+    { ...L.res('created launch.popcraft', true), wait: 600 },
+    { ...L.tool('Bash', 'popcraft run launch.popcraft write_design --size ig-story --script @story.js'), wait: 900 },
+    { ...L.res('1 frame · 9 layers · 6 s of motion', true), wait: 900 },
+    { ...L.tool('Bash', 'popcraft run launch.popcraft vision.lookAt --at 0,2000,4000'), wait: 900 },
+    { ...L.res('looked at 3 frames · moved the headline up 12 px', true), wait: 900 },
+    { ...L.tool('Bash', 'popcraft run launch.popcraft export.mp4 --out launch.mp4'), wait: 1200 },
+    { ...L.res('saved launch.mp4 · 1080×1920', true), wait: 600 },
+    { ...L.say('Done. Every layer is still editable in PopCraft.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'new', 'newr', 'design', 'designr', 'look', 'lookr', 'export', 'exportr', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'PopCraft', accent, tagline: 'Ask for a launch video.<br><em>Get one you can still edit.</em>', ask: 'Make an animated launch story for my coffee app', typeAt: 700, cps: 34, termAt: 2300, lines, capAt: 11000, caption: 'Design in code. <em>Edit like a designer.</em>' });
+  const c = f.card;
+  // phone + story builder
+  function story(parent, scale) {
+    const s = el('div', '', parent); Object.assign(s.style, { position: 'absolute', inset: '0', overflow: 'hidden', borderRadius: 26 * scale + 'px' });
+    const bg = el('div', '', s); Object.assign(bg.style, { position: 'absolute', inset: '0' });
+    const grid = el('div', '', s); Object.assign(grid.style, { position: 'absolute', inset: '0', backgroundImage: 'linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px)', backgroundSize: `${22 * scale}px ${22 * scale}px` });
+    const cup = el('div', '', s); const foam = el('div', '', cup); const heart = el('div', '', cup, '♥');
+    Object.assign(cup.style, { position: 'absolute', borderRadius: '50%', background: '#3b2416', boxShadow: `0 ${18 * scale}px ${40 * scale}px rgba(0,0,0,.35), inset 0 0 0 ${10 * scale}px #f5efe6` });
+    Object.assign(foam.style, { position: 'absolute', inset: 22 * scale + 'px', borderRadius: '50%', background: 'radial-gradient(circle at 40% 35%, #e2b88a, #a86b3c 70%)' });
+    Object.assign(heart.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', color: '#f5efe6', fontSize: 54 * scale + 'px' });
+    const word = el('div', '', s); const letters = 'BREW'.split('').map(ch => { const sp = el('span', '', word, ch); sp.style.display = 'inline-block'; return sp; });
+    Object.assign(word.style, { position: 'absolute', width: '100%', textAlign: 'center', fontWeight: 900, letterSpacing: -2 * scale + 'px', color: '#fff', fontSize: 74 * scale + 'px' });
+    const sub = el('div', '', s, 'opens Monday'); Object.assign(sub.style, { position: 'absolute', width: '100%', textAlign: 'center', fontWeight: 700, color: 'rgba(255,255,255,.9)', fontSize: 19 * scale + 'px' });
+    const star = el('div', '', s, 'NEW'); Object.assign(star.style, { position: 'absolute', display: 'grid', placeItems: 'center', fontWeight: 900, color: '#2b1406', fontSize: 15 * scale + 'px', width: 74 * scale + 'px', height: 74 * scale + 'px', background: '#ffd23f', clipPath: 'polygon(50% 0%,61% 18%,82% 10%,80% 32%,100% 40%,85% 56%,96% 76%,74% 78%,68% 100%,50% 88%,32% 100%,26% 78%,4% 76%,15% 56%,0% 40%,20% 32%,18% 10%,39% 18%)' });
+    const cta = el('div', '', s, 'Order ahead →'); Object.assign(cta.style, { position: 'absolute', left: '50%', padding: `${10 * scale}px ${20 * scale}px`, borderRadius: '99px', background: '#fff', color: '#c2185b', fontWeight: 800, fontSize: 15 * scale + 'px', whiteSpace: 'nowrap' });
+    const W = 270 * scale, H = 480 * scale;
+    return (lt, built, fixed) => {
+      // lt: local time of the story (its own 6 s loop); built: 0..1 how much of the design exists
+      const b = (i) => eo(clamp(built * 6 - i));
+      bg.style.background = `linear-gradient(160deg, #ff5ca8, #ff8a3d ${60 + Math.sin(lt / 900) * 8}%, #ffb347)`; bg.style.opacity = b(0);
+      grid.style.opacity = 1 - b(0) * .85;
+      const cs = 150 * scale; const bob = Math.sin(lt / 500) * 4 * scale;
+      Object.assign(cup.style, { width: cs + 'px', height: cs + 'px', left: (W - cs) / 2 + 'px', top: (150 * scale + bob) + 'px', transform: `scale(${b(1)}) rotate(${lt / 60}deg)`, opacity: b(1) });
+      word.style.top = (fixed ? 40 : 52) * scale + 'px';
+      letters.forEach((sp, i) => { const p = b(2 + i * .25); const wob = Math.sin(lt / 300 + i) * 3 * scale; sp.style.transform = `translateY(${(1 - p) * -60 * scale + wob}px)`; sp.style.opacity = p; });
+      sub.style.top = 330 * scale + 'px'; sub.style.opacity = b(3.5); sub.style.transform = `translateY(${(1 - b(3.5)) * 10}px)`;
+      Object.assign(star.style, { left: 176 * scale + 'px', top: 120 * scale + 'px', transform: `scale(${back(clamp(built * 6 - 4))}) rotate(${lt / 25}deg)`, opacity: b(4) });
+      cta.style.top = 390 * scale + 'px'; cta.style.transform = `translateX(-50%) scale(${b(4.6) * (1 + Math.sin(lt / 260) * .03)})`; cta.style.opacity = b(4.6);
+    };
+  }
+  const phone = place(el('div', '', c), 52, 64, 270, 480);
+  Object.assign(phone.style, { borderRadius: '30px', padding: '0', boxShadow: '0 0 0 8px #0b0a0f, 0 0 0 9px #2c2a36, 0 40px 80px rgba(0,0,0,.55)', background: '#111' });
+  const drawMain = story(phone, 1);
+  const lab = place(el('div', 'label', c, 'launch.popcraft · ig-story'), 52, 24);
+  // look thumbnails
+  const thumbs = [0, 2000, 4000].map((tt, i) => { const box = place(el('div', '', c), 360, 64 + i * 118, 58, 103); Object.assign(box.style, { borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(255,255,255,.15)' }); const draw = story(box, 58 / 270); const tick = place(el('div', 'check', c, '✓ ' + (tt / 1000) + ' s'), 428, 64 + i * 118 + 40); tick.style.fontSize = '13px'; return { box, draw, tick, tt }; });
+  const lookLabel = place(el('div', 'label', c, 'Claude checks the frames'), 360, 24);
+  // layers panel
+  const layers = place(el('div', '', c), 352, 430, 180, 150);
+  layers.innerHTML = `<div class="label" style="margin-bottom:8px">Layers</div>` + ['Headline', 'Subline', 'Sticker', 'Cup', 'Button', 'Background'].map(n => `<div class="ly" style="display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 8px;border-radius:6px;color:#d8d4e4"><span style="opacity:.6">◧</span>${n}</div>`).join('');
+  const lys = [...layers.querySelectorAll('.ly')];
+  // export bar
+  const exp = place(el('div', '', c), 52, 568, 270, 30); exp.innerHTML = `<div class="progress"><div></div></div><div class="mono" style="font-size:12px;color:var(--dim);margin-top:8px">launch.mp4 · 1080×1920</div>`;
+  const expFill = exp.querySelector('.progress > div');
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    const built = prog(t, T.design + 200, T.designr + 900);
+    const fixed = t > T.lookr;
+    drawMain(t, built, fixed);
+    const lookP = prog(t, T.look + 200, T.lookr);
+    show(lookLabel, eo(prog(t, T.look, T.look + 300)));
+    thumbs.forEach((th, i) => { const p = eo(prog(t, T.look + 150 + i * 220, T.look + 450 + i * 220)); th.box.style.opacity = p; th.box.style.transform = `translateX(${(1 - p) * 16}px)`; th.draw(th.tt, 1, fixed); th.tick.style.opacity = t > T.lookr - 300 + i * 120 ? 1 : 0; });
+    show(layers, eo(prog(t, T.done - 200, T.done + 300)));
+    lys.forEach((ly, i) => { const k = Math.floor((t - T.done) / 380) % lys.length; ly.style.background = t > T.done && k === i ? 'rgba(255,92,168,.18)' : 'transparent'; });
+    show(exp, eo(prog(t, T.export, T.export + 250)));
+    expFill.style.width = (eio(prog(t, T.export + 200, T.exportr)) * 100) + '%';
+  };
+} };
+
+// ======== Hypery generate ========
+SCENES['hypery-generate'] = { dur: 13500, build() {
+  const accent = '#4cc9f0';
+  const lines = timeline(2500, 700, [
+    { ...L.skill('hypery-generate'), wait: 600 },
+    { ...L.tool('Bash', 'node hypery.mjs whoami'), wait: 700 },
+    { ...L.res('signed in · paying team: Acme Studio', true), wait: 600 },
+    { ...L.tool('Bash', 'node hypery.mjs models --category image'), wait: 700 },
+    { ...L.res('picked a fast, low-cost image model for a draft'), wait: 700 },
+    { ...L.tool('Bash', 'node hypery.mjs image "late-night lo-fi, warm neon" --aspect 1:1'), wait: 1700 },
+    { ...L.res('saved hypery-out/cover.png', true), wait: 600 },
+    { ...L.tool('Bash', 'node hypery.mjs audio "mellow lo-fi loop, 10 s" --kind music'), wait: 1700 },
+    { ...L.res('saved hypery-out/loop.mp3', true), wait: 600 },
+    { ...L.say('Both files are in hypery-out/.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'who', 'whor', 'models', 'modelsr', 'img', 'imgr', 'aud', 'audr', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'Hypery · generate', accent, tagline: 'Images, video, music.<br><em>Claude picks the model.</em>', ask: 'Make cover art and a 10-second lo-fi loop for my podcast', typeAt: 700, cps: 36, termAt: 2300, lines, capAt: 11500, caption: '1,000+ models. <em>One sign-up.</em>' });
+  const c = f.card;
+  // sign-up steps toast
+  const steps = place(el('div', '', c), 36, 32, 492, 70);
+  steps.innerHTML = `<div class="label" style="margin-bottom:10px">First run: Claude walks you through sign-up</div><div style="display:flex;gap:10px">${['Account', 'Paying team', 'Key or app'].map((s, i) => `<div class="pill st" style="background:rgba(255,255,255,.07)"><span class="n">${i + 1}</span> ${s}</div>`).join('')}</div>`;
+  const stEls = [...steps.querySelectorAll('.st')];
+  // categories
+  const cats = place(el('div', '', c), 36, 124, 492, 40);
+  const catNames = ['chat', 'image', 'video', 'music', 'voice', 'embeddings'];
+  cats.innerHTML = catNames.map(n => `<span class="pill ct" style="background:rgba(255,255,255,.06);margin-right:6px">${n}</span>`).join('');
+  const ctEls = [...cats.querySelectorAll('.ct')];
+  // cover canvas
+  const cv = place(el('canvas', '', c), 36, 186, 300, 300); cv.width = 600; cv.height = 600; cv.style.borderRadius = '16px'; cv.style.boxShadow = '0 30px 60px rgba(0,0,0,.45)';
+  const cvLab = place(el('div', 'mono', c, 'cover.png'), 36, 494); cvLab.style.fontSize = '13px'; cvLab.style.color = 'var(--dim)';
+  const ctx = cv.getContext('2d');
+  const art = document.createElement('canvas'); art.width = art.height = 600; const a = art.getContext('2d');
+  (function paint() {
+    const g = a.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, '#1b0f3b'); g.addColorStop(.55, '#5b1f6b'); g.addColorStop(1, '#ff7a59'); a.fillStyle = g; a.fillRect(0, 0, 600, 600);
+    const r = rand(7); for (let i = 0; i < 90; i++) { a.fillStyle = `rgba(255,255,255,${r() * .8})`; a.fillRect(r() * 600, r() * 300, 2, 2); }
+    const sun = a.createLinearGradient(0, 170, 0, 400); sun.addColorStop(0, '#ffe27a'); sun.addColorStop(1, '#ff4f8b'); a.fillStyle = sun; a.beginPath(); a.arc(300, 330, 150, Math.PI, 0); a.fill();
+    a.fillStyle = '#5b1f6b'; for (let i = 0; i < 6; i++) a.fillRect(140, 250 + i * 14, 320, 4 + i);
+    a.fillStyle = '#12082a'; a.fillRect(0, 330, 600, 270);
+    a.strokeStyle = 'rgba(255,92,200,.75)'; a.lineWidth = 2; for (let i = 0; i < 9; i++) { const y = 330 + Math.pow(i / 8, 1.8) * 270; a.beginPath(); a.moveTo(0, y); a.lineTo(600, y); a.stroke(); }
+    for (let i = -10; i <= 10; i++) { a.beginPath(); a.moveTo(300 + i * 18, 330); a.lineTo(300 + i * 120, 600); a.stroke(); }
+    // cassette
+    a.fillStyle = '#f5efe6'; a.beginPath(); a.roundRect(190, 420, 220, 130, 14); a.fill(); a.fillStyle = '#ff4f8b'; a.fillRect(205, 435, 190, 36); a.fillStyle = '#12082a'; a.beginPath(); a.arc(255, 505, 20, 0, 7); a.arc(345, 505, 20, 0, 7); a.fill();
+    a.fillStyle = '#fff'; a.font = '900 46px -apple-system, Helvetica, Arial'; a.textAlign = 'center'; a.fillText('LATE NIGHT', 300, 92); a.font = '900 64px -apple-system, Helvetica, Arial'; a.fillText('LO-FI', 300, 156);
+  })();
+  const noise = document.createElement('canvas'); noise.width = noise.height = 75; const n = noise.getContext('2d'); { const r = rand(3); const im = n.createImageData(75, 75); for (let i = 0; i < im.data.length; i += 4) { const v = r() * 255; im.data[i] = v; im.data[i + 1] = r() * 255; im.data[i + 2] = r() * 255; im.data[i + 3] = 255; } n.putImageData(im, 0, 0); }
+  // music card
+  const mu = place(el('div', '', c), 352, 186, 176, 300); Object.assign(mu.style, { borderRadius: '16px', background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.08)' });
+  mu.innerHTML = `<div style="padding:16px"><div class="label">loop.mp3</div><div class="mono tm" style="font-size:12px;color:var(--dim);margin-top:4px">0:00 / 0:10</div></div>`;
+  const tm = mu.querySelector('.tm');
+  const bars = Array.from({ length: 22 }, (_, i) => { const b = place(el('div', '', mu), 16 + i * 6.6, 0, 4, 0); b.style.borderRadius = '3px'; return b; });
+  const play = place(el('div', '', mu), 16, 240, 144, 36); play.innerHTML = `<div class="progress"><div></div></div>`; const playFill = play.querySelector('.progress > div');
+  const muLab = place(el('div', 'mono', c, 'loop.mp3 · 10 s'), 352, 494); muLab.style.fontSize = '13px'; muLab.style.color = 'var(--dim)';
+  const hr = rand(11); const heights = bars.map(() => .3 + hr() * .7);
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    show(steps, eo(prog(t, 900, 1400)));
+    stEls.forEach((s, i) => { const done = t > T.who + 200 + i * 220; s.style.background = done ? 'rgba(61,220,151,.16)' : 'rgba(255,255,255,.07)'; s.querySelector('.n').textContent = done ? '✓' : String(i + 1); s.style.color = done ? '#3ddc97' : ''; });
+    show(cats, eo(prog(t, T.models - 100, T.models + 300)));
+    ctEls.forEach((e, i) => { const sel = (i === 1 && t > T.modelsr && t < T.aud) || (i === 3 && t >= T.aud); const scan = t > T.models && t < T.modelsr && Math.floor((t - T.models) / 120) % catNames.length === i; e.style.background = sel ? accent : scan ? 'rgba(76,201,240,.25)' : 'rgba(255,255,255,.06)'; e.style.color = sel ? '#071b24' : ''; });
+    // image: noise → picture
+    const p = prog(t, T.img + 200, T.imgr);
+    cv.style.opacity = eo(prog(t, T.img, T.img + 300)); cvLab.style.opacity = t > T.imgr ? 1 : 0;
+    ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.drawImage(noise, 0, 0, 600, 600);
+    ctx.globalAlpha = eio(p); ctx.filter = `blur(${(1 - eio(p)) * 18}px)`; ctx.imageSmoothingEnabled = true; ctx.drawImage(art, 0, 0); ctx.filter = 'none'; ctx.globalAlpha = 1;
+    // music
+    const mp = prog(t, T.aud + 200, T.audr);
+    mu.style.opacity = eo(prog(t, T.aud, T.aud + 300)); muLab.style.opacity = t > T.audr ? 1 : 0;
+    const playing = t > T.audr; const pt = playing ? ((t - T.audr) / 1000) % 10 : 0;
+    bars.forEach((b, i) => { const grown = eo(clamp(mp * 1.6 - i / bars.length)); const live = playing ? .55 + .45 * Math.abs(Math.sin(t / 180 + i * .9)) : 1; const h = 150 * heights[i] * grown * live; b.style.height = h + 'px'; b.style.top = (160 - h / 2) + 'px'; b.style.background = i / bars.length < pt / 10 ? accent : 'rgba(255,255,255,.35)'; });
+    playFill.style.width = (pt / 10 * 100) + '%'; tm.textContent = `0:${String(Math.floor(pt)).padStart(2, '0')} / 0:10`;
+  };
+} };
+
+// ======== Hypery backend ========
+SCENES.hypery = { dur: 13500, build() {
+  const accent = '#8b7bff';
+  const lines = timeline(2500, 700, [
+    { ...L.skill('hypery'), wait: 600 },
+    { ...L.tool('Bash', 'npm install @hyperyai/sdk'), wait: 700 },
+    { ...L.tool('Edit', 'app/layout.tsx'), wait: 300 },
+    { ...L.res(esc('+ <HyperyProvider config={{ clientId }}>')), wait: 600 },
+    { ...L.tool('Write', 'app/callback/page.tsx'), wait: 600 },
+    { ...L.tool('Write', 'components/chat.tsx'), wait: 300 },
+    { ...L.res('streaming chat · billed to the signed-in team'), wait: 700 },
+    { ...L.say('Added sign-in and AI chat. No server, no keys in the code.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'npm', 'edit', 'editr', 'cb', 'chat', 'chatr', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'Hypery · backend', accent, tagline: 'Your app needs sign-in and AI.<br><em>Skip the backend.</em>', ask: 'Add sign-in and an AI chat to my notes app, without a server', typeAt: 700, cps: 36, termAt: 2300, lines, capAt: 11800, caption: 'Sign-in, teams, AI, billing. <em>One client ID.</em>' });
+  const c = f.card;
+  const win = place(el('div', '', c), 32, 40, 500, 520); Object.assign(win.style, { borderRadius: '14px', background: '#f7f6fb', color: '#1b1a22', overflow: 'hidden', boxShadow: '0 40px 80px rgba(0,0,0,.5)' });
+  win.innerHTML = `
+    <div style="height:38px;background:#e9e7f1;display:flex;align-items:center;gap:7px;padding:0 14px"><b style="width:11px;height:11px;border-radius:50%;background:#ff5f57"></b><b style="width:11px;height:11px;border-radius:50%;background:#febc2e"></b><b style="width:11px;height:11px;border-radius:50%;background:#28c840"></b>
+      <div class="mono" style="margin-left:14px;flex:1;background:#fff;border-radius:7px;font-size:12px;padding:5px 10px;color:#666">acme-notes.app</div></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid #e4e1ee">
+      <div style="font-weight:800;font-size:19px">📝 Acme Notes</div>
+      <div class="auth" style="position:relative;height:36px;width:190px"></div></div>
+    <div class="notes" style="padding:18px 22px;display:grid;gap:10px"></div>
+    <div class="chat" style="position:absolute;left:0;right:0;bottom:0;height:230px;border-top:1px solid #e4e1ee;background:#fff;padding:16px 22px"></div>`;
+  const auth = win.querySelector('.auth'); const notes = win.querySelector('.notes'); const chat = win.querySelector('.chat');
+  notes.innerHTML = ['Mon · Shipped onboarding v2', 'Wed · Fixed the export bug', 'Thu · Pricing page live', 'Fri · Demo with the team'].map(s => `<div style="background:#fff;border:1px solid #e4e1ee;border-radius:10px;padding:10px 14px;font-size:14px">${s}</div>`).join('');
+  const noAuth = place(el('div', '', auth, 'sign-in not set up'), 0, 8); Object.assign(noAuth.style, { fontSize: '13px', color: '#999', right: '0', left: 'auto' });
+  const btn = place(el('div', '', auth, 'Sign in'), 0, 0); Object.assign(btn.style, { right: '0', left: 'auto', padding: '8px 18px', borderRadius: '99px', background: accent, color: '#fff', fontWeight: 800, fontSize: '14px' });
+  const av = place(el('div', '', auth, `<span style="display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:${accent};color:#fff;font-weight:800">S</span> <span style="font-size:13px;font-weight:650">Sam · Acme Studio</span>`), 0, 2); Object.assign(av.style, { right: '0', left: 'auto', display: 'flex', gap: '8px', alignItems: 'center', whiteSpace: 'nowrap' });
+  const modal = place(el('div', '', win), 90, 120, 320, 190); Object.assign(modal.style, { background: '#fff', borderRadius: '16px', boxShadow: '0 30px 70px rgba(30,20,80,.35)', padding: '22px', border: '1px solid #e4e1ee' });
+  modal.innerHTML = `<div style="font-weight:800;font-size:17px">Acme Notes wants to</div><div style="font-size:14px;color:#555;margin:8px 0 14px">use AI on behalf of <b>Sam</b>, billed to <b>Acme Studio</b></div>
+    <div style="display:flex;gap:10px"><div style="flex:1;text-align:center;padding:10px;border-radius:10px;background:#efedf6;font-weight:700;font-size:14px">Cancel</div><div class="allow" style="flex:1;text-align:center;padding:10px;border-radius:10px;background:${accent};color:#fff;font-weight:800;font-size:14px">Allow</div></div>`;
+  const q = el('div', '', chat); Object.assign(q.style, { marginLeft: 'auto', width: 'fit-content', background: accent, color: '#fff', padding: '9px 14px', borderRadius: '14px 14px 4px 14px', fontSize: '14px', fontWeight: 600 }); q.textContent = "Summarize this week's notes";
+  const ans = el('div', '', chat); Object.assign(ans.style, { marginTop: '12px', width: '86%', background: '#f1eff8', padding: '10px 14px', borderRadius: '14px 14px 14px 4px', fontSize: '14px', lineHeight: 1.45 });
+  const answer = 'Big week: onboarding v2 shipped, the export bug is fixed and pricing is live. Next up: Friday demo.';
+  const foot = place(el('div', 'pill', c, `● no server · no API keys in the code`), 32, 572); Object.assign(foot.style, { background: 'rgba(139,123,255,.16)', color: '#c9c1ff' });
+  const cur = makeCursor();
+  const tClick = T.done - 200, tAllow = tClick + 900, tAsk = tAllow + 700;
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    const has = t > T.editr; noAuth.style.opacity = has ? 0 : 1;
+    btn.style.opacity = has && t < tAllow + 150 ? 1 : 0; btn.style.transform = `scale(${has ? back(prog(t, T.editr, T.editr + 400)) : 0})`; btn.style.boxShadow = has ? `0 0 ${12 + Math.sin(t / 200) * 6}px ${accent}` : 'none';
+    av.style.opacity = t > tAllow + 150 ? 1 : 0;
+    const mp = t > tClick + 100 && t < tAllow + 200 ? eo(prog(t, tClick + 100, tClick + 400)) * (1 - prog(t, tAllow, tAllow + 200)) : 0; modal.style.opacity = mp; modal.style.transform = `scale(${.92 + mp * .08})`;
+    driveCursor(cur, t, [[tClick - 900, 1150, 600], [tClick, 660 + 32 + 455, 44 + 40 + 62], [tAllow, 660 + 32 + 90 + 240, 44 + 40 + 120 + 150], [tAllow + 500, 660 + 400, 600]], [tClick, tAllow]);
+    chat.style.opacity = t > tAsk - 300 ? 1 : 0;
+    q.style.opacity = eo(prog(t, tAsk, tAsk + 300));
+    const n = Math.floor(clamp((t - tAsk - 600) / 1000 * 60, 0, answer.length)); ans.textContent = answer.slice(0, n) + (n < answer.length && n > 0 ? ' ▍' : ''); ans.style.opacity = n > 0 ? 1 : 0;
+    show(foot, eo(prog(t, tAsk + 1200, tAsk + 1600)));
+  };
+} };
+
+// ======== Dune ========
+SCENES.dune = { dur: 13500, build() {
+  const accent = '#f2a65a';
+  const lines = timeline(2500, 700, [
+    { ...L.skill('dune'), wait: 600 },
+    { ...L.tool('Bash', 'dune -g src/server.ts:42'), wait: 500 },
+    { ...L.res('opened in Dune at line 42', true), wait: 1000 },
+    { ...L.say('In Dune: <span class="hl">New Dune Cloud Workspace from GitHub Repo…</span>'), wait: 2200 },
+    { ...L.tool('Bash', 'npm test   # in the cloud workspace terminal'), wait: 1300 },
+    { ...L.res('128 passed', true), wait: 600 },
+    { ...L.say('Tests pass in the cloud workspace.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'open', 'openr', 'pal', 'test', 'testr', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'Dune', accent, tagline: 'Your editor, in the cloud.<br><em>Claude drives it.</em>', ask: 'Open this repo in a Dune Cloud workspace and run the tests', typeAt: 700, cps: 36, termAt: 2300, lines, capAt: 11800, caption: 'Open anywhere. <em>Run it in the cloud.</em>' });
+  const c = f.card;
+  const ide = place(el('div', 'mono', c), 26, 36, 512, 540); Object.assign(ide.style, { borderRadius: '12px', background: '#16141b', border: '1px solid #2c2933', overflow: 'hidden', fontSize: '12.5px', boxShadow: '0 40px 80px rgba(0,0,0,.5)' });
+  ide.innerHTML = `<div style="height:30px;background:#1e1b24;display:flex;align-items:center;justify-content:center;color:#8d879b;font-size:12px;border-bottom:1px solid #2c2933">acme-api — Dune</div>
+    <div style="display:flex;height:350px"><div class="tree" style="width:130px;border-right:1px solid #2c2933;padding:10px 10px;color:#a9a3b6;line-height:1.9"></div><div class="ed" style="flex:1;position:relative;overflow:hidden"></div></div>
+    <div class="termp" style="height:130px;border-top:1px solid #2c2933;padding:10px 14px;color:#cfc9da;line-height:1.7"></div>
+    <div class="status" style="position:absolute;left:0;right:0;bottom:0;height:26px;background:${accent};color:#2a1606;display:flex;align-items:center;padding:0 12px;font-weight:700;font-size:12px"></div>`;
+  ide.querySelector('.tree').innerHTML = ['▾ src', '  app.ts', '  routes.ts', '  <b style="color:#fff">server.ts</b>', '  db.ts', '▾ tests', '  api.test.ts', 'package.json'].map(s => `<div style="white-space:pre">${s}</div>`).join('');
+  const ed = ide.querySelector('.ed'); const termp = ide.querySelector('.termp'); const status = ide.querySelector('.status');
+  const code = []; const kw = s => `<span style="color:#ff7ab6">${s}</span>`, st = s => `<span style="color:#9be29b">${s}</span>`, fn = s => `<span style="color:#7cc7ff">${s}</span>`, cm = s => `<span style="color:#6c6779">${s}</span>`;
+  const src = [cm('// acme-api'), `${kw('import')} { serve } ${kw('from')} ${st("'./http'")}`, `${kw('import')} { routes } ${kw('from')} ${st("'./routes'")}`, '', `${kw('const')} port = Number(process.env.PORT ?? 8080)`, ''];
+  for (let i = 0; i < 60; i++) code.push(src[i] ?? (i % 7 === 0 ? '' : i % 5 === 0 ? cm('// handle ' + ['users', 'orders', 'billing', 'search', 'health'][i % 5]) : `  ${kw('const')} ${['row', 'user', 'res', 'body', 'id'][i % 5]} = ${fn(['await db.find', 'parse', 'route', 'json', 'pick'][i % 5])}(req)`));
+  code[41] = `${kw('export')} ${kw('async')} ${kw('function')} ${fn('handle')}(req) {`; code[42] = `  ${kw('const')} route = routes.${fn('match')}(req.url)`; code[43] = `  ${kw('return')} route ? route.${fn('run')}(req) : ${fn('notFound')}()`;
+  const inner = el('div', '', ed); inner.innerHTML = code.map((l, i) => `<div class="cl" style="display:flex;white-space:pre;height:19px;line-height:19px"><span style="width:38px;text-align:right;color:#5a5566;padding-right:12px">${i + 1}</span><span>${l}</span></div>`).join('');
+  const cls = [...inner.querySelectorAll('.cl')];
+  const pal = place(el('div', '', ide), 60, 44, 392, 150); Object.assign(pal.style, { background: '#211e29', border: '1px solid #3a3644', borderRadius: '10px', boxShadow: '0 20px 50px rgba(0,0,0,.6)', overflow: 'hidden' });
+  pal.innerHTML = `<div class="pin" style="padding:10px 12px;border-bottom:1px solid #3a3644;color:#fff"></div>` + ['New Dune Cloud Workspace from GitHub Repo…', 'Connect to Dune Cloud Workspace…', 'Manage Dune Cloud Workspace Secrets…'].map((s, i) => `<div class="po" style="padding:8px 12px;color:#cfc9da">${s}</div>`).join('');
+  const pin = pal.querySelector('.pin'); const pos = [...pal.querySelectorAll('.po')];
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    // jump to line 42
+    const jp = eio(prog(t, T.openr - 500, T.openr + 200)); inner.style.transform = `translateY(${-jp * 33 * 19}px)`;
+    cls.forEach((d, i) => d.style.background = i === 41 && t > T.openr ? `rgba(242,166,90,${.18 + Math.sin(t / 250) * .05})` : 'transparent');
+    // palette
+    const pp = t > T.pal - 200 && t < T.pal + 1700 ? eo(prog(t, T.pal - 200, T.pal + 100)) : 0; pal.style.opacity = pp; pal.style.transform = `translateY(${(1 - pp) * -10}px)`;
+    const typed = 'dune cloud'.slice(0, Math.floor(clamp((t - T.pal) / 70, 0, 10))); pin.textContent = '> ' + typed + (Math.floor(t / 400) % 2 ? '▍' : ' ');
+    pos.forEach((p, i) => p.style.background = i === 0 && t > T.pal + 700 ? 'rgba(242,166,90,.25)' : 'transparent');
+    const ws = t > T.pal + 1500; const ready = t > T.test - 300;
+    status.innerHTML = ws ? (ready ? '☁ acme/api · cloud workspace · ready' : `☁ acme/api · starting ${'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(t / 90) % 10]}`) : '⎇ main · local';
+    status.style.background = ws ? accent : '#3a3644'; status.style.color = ws ? '#2a1606' : '#cfc9da';
+    // terminal
+    let out = ''; if (t > T.test) out += '<span style="color:#f2a65a">$</span> npm test\n';
+    if (t > T.test + 300) { const k = Math.floor(clamp((t - T.test - 300) / 900, 0, 1) * 32); out += '<span style="color:#3ddc97">' + '·'.repeat(k) + '</span>\n'; }
+    if (t > T.testr) out += '<span style="color:#3ddc97">✓ 128 passed</span> <span style="color:#6c6779">(3.1 s)</span>';
+    termp.innerHTML = `<div style="white-space:pre">${out}</div>`;
+  };
+} };
+
+// ======== Nihmbus ========
+SCENES.nihmbus = { dur: 14000, build() {
+  const accent = '#3ddc97';
+  const lines = timeline(2500, 700, [
+    { ...L.skill('nihmbus'), wait: 600 },
+    { ...L.tool('Bash', 'node nihmbus.mjs auth.me'), wait: 500 },
+    { ...L.res('workspace: Acme', true), wait: 600 },
+    { ...L.tool('Bash', 'node nihmbus.mjs posts.create_thread @thread.json'), wait: 800 },
+    { ...L.res('7-part X thread · pending review', true), wait: 600 },
+    { ...L.tool('Bash', 'node nihmbus.mjs batch @drafts.json'), wait: 900 },
+    { ...L.res('9 ok · filed in "Launch" with due dates', true), wait: 600 },
+    { ...L.say('Drafts are waiting for your review in Nihmbus.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'me', 'mer', 'thread', 'threadr', 'batch', 'batchr', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'Nihmbus', accent, tagline: 'Plan the whole launch.<br><em>Approve with one click.</em>', ask: 'Draft our launch: an X thread, a dev.to article and a LinkedIn post for next week', typeAt: 700, cps: 40, termAt: 2300, lines, capAt: 12300, caption: 'Claude drafts. You approve. <em>Nihmbus posts.</em>' });
+  const c = f.card;
+  const head = place(el('div', '', c), 28, 28, 508, 40); head.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:800;font-size:20px">Launch week</div><div class="pill" style="background:rgba(61,220,151,.14);color:#3ddc97">Project · Launch</div></div>`;
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  days.forEach((d, i) => { const col = place(el('div', '', c), 28 + i * 103, 82, 96, 470); Object.assign(col.style, { borderRadius: '12px', background: 'rgba(255,255,255,.035)', border: '1px solid rgba(255,255,255,.06)' }); el('div', 'label', col, d).style.cssText += 'padding:10px 10px 4px'; });
+  const P = { x: ['#000', '𝕏'], dev: ['#0a0a0a', 'DEV'], li: ['#0a66c2', 'in'] };
+  const cards = [
+    { day: 0, row: 0, p: 'x', title: 'Launch thread', sub: '7 posts', at: 'threadr' },
+    { day: 0, row: 1, p: 'li', title: 'LinkedIn post', sub: 'founders', at: 'batch' },
+    { day: 1, row: 0, p: 'dev', title: 'dev.to article', sub: 'tutorial', at: 'batch' },
+    { day: 2, row: 0, p: 'x', title: 'Feature: design', sub: '1 post', at: 'batch' },
+    { day: 3, row: 0, p: 'x', title: 'Feature: generate', sub: '1 post', at: 'batch' },
+    { day: 4, row: 0, p: 'x', title: 'Recap + thanks', sub: '1 post', at: 'batch' },
+  ].map((cd, i) => {
+    const e = place(el('div', '', c), 28 + cd.day * 103 + 5, 116 + cd.row * 128, 86, 118); Object.assign(e.style, { borderRadius: '10px', background: '#1d1c25', border: '1px solid rgba(255,255,255,.09)', padding: '8px', fontSize: '12px' });
+    e.innerHTML = `<div style="display:flex;align-items:center;gap:6px"><span style="display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border-radius:5px;background:${P[cd.p][0]};color:#fff;font-weight:900;font-size:${cd.p === 'dev' ? 8 : 11}px;border:1px solid #333">${P[cd.p][1]}</span></div>
+      <div style="font-weight:750;margin-top:7px;line-height:1.2">${cd.title}</div><div style="color:var(--dim);font-size:11px;margin-top:2px">${cd.sub}</div>
+      <div class="bd" style="margin-top:8px;font-size:10px;font-weight:800;padding:3px 6px;border-radius:5px;display:inline-block"></div>`;
+    return { ...cd, e, bd: e.querySelector('.bd'), i };
+  });
+  const cur = makeCursor();
+  const tApprove = T.done + 900;
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    show(head, eo(prog(t, 900, 1300)));
+    cards.forEach(cd => {
+      const at = T[cd.at] + (cd.at === 'batch' ? 250 + cd.i * 160 : 0);
+      const p = back(prog(t, at, at + 420)); cd.e.style.opacity = clamp(p); cd.e.style.transform = `translateY(${(1 - clamp(p)) * -30}px) scale(${.9 + .1 * p})`;
+      const approved = cd.i === 0 && t > tApprove + 100;
+      cd.bd.textContent = approved ? 'Scheduled 9:00' : 'Needs review';
+      cd.bd.style.background = approved ? 'rgba(61,220,151,.18)' : 'rgba(255,196,0,.16)'; cd.bd.style.color = approved ? '#3ddc97' : '#ffc400';
+      cd.e.style.borderColor = approved ? 'rgba(61,220,151,.6)' : 'rgba(255,255,255,.09)';
+    });
+    driveCursor(cur, t, [[tApprove - 900, 1200, 640], [tApprove, 660 + 28 + 5 + 50, 44 + 116 + 96]], [tApprove]);
+  };
+} };
+
+// ======== Tish ========
+SCENES.tish = { dur: 14000, build() {
+  const accent = '#b688ff';
+  const D = window.TISH_DEMO || {};
+  const lines = timeline(2500, 650, [
+    { ...L.skill('tish'), wait: 500 },
+    { ...L.tool('Bash', 'fetch-guide.sh'), wait: 400 },
+    { ...L.res('read the Tish language guide (37 KB)', true), wait: 600 },
+    { ...L.tool('Write', 'wordfreq.tish'), wait: 1500 },
+    { ...L.tool('Bash', 'tish run wordfreq.tish README.md'), wait: 1500 },
+    { ...L.tool('Bash', `tish build wordfreq.tish -o wordfreq --feature fs --feature process`), wait: 1700 },
+    { ...L.res(D.buildLine || 'native binary · no runtime needed', true), wait: 600 },
+    { ...L.tool('Bash', './wordfreq README.md'), wait: 900 },
+    { ...L.say('Same output, as one native binary.') },
+  ]);
+  const T = Object.fromEntries(['skill', 'guide', 'guider', 'write', 'run', 'build', 'buildr', 'bin', 'done'].map((k, i) => [k, lines[i].at]));
+  const f = frame({ product: 'Tish', accent, tagline: 'Looks like TypeScript.<br><em>Ships as a native binary.</em>', ask: 'Write a tiny CLI that shows the top words in a file, and ship it as a native binary', typeAt: 700, cps: 42, termAt: 2300, lines, capAt: 12300, caption: 'Script it. Test it. <em>Ship one binary.</em>' });
+  const c = f.card;
+  const kw = s => `<span style="color:#ff7ab6">${s}</span>`, st = s => `<span style="color:#9be29b">${s}</span>`, fn = s => `<span style="color:#7cc7ff">${s}</span>`;
+  const src = [
+    `${kw('import')} { readFile } ${kw('from')} ${st("'tish:fs'")}`,
+    `${kw('import')} { argv } ${kw('from')} ${st("'tish:process'")}`,
+    ``,
+    `${kw('fn')} ${fn('main')}() {`,
+    `  ${kw('let')} text = ${fn('readFile')}(argv[2] ?? ${st('"README.md"')}).${fn('toLowerCase')}()`,
+    `  ${kw('let')} counts = {}`,
+    `  ${kw('let')} w = ${st('""')}`,
+    `  ${kw('for')} (${kw('const')} ch ${kw('of')} text + ${st('" "')}) {`,
+    `    ${kw('if')} (ch >= ${st('"a"')} && ch <= ${st('"z"')}) { w = w + ch }`,
+    `    ${kw('else')} {`,
+    `      ${kw('if')} (w.length > 3) counts[w] = (counts[w] ?? 0) + 1`,
+    `      w = ${st('""')}`,
+    `    }`,
+    `  }`,
+    `  ${kw('let')} top = Object.${fn('entries')}(counts)`,
+    `    .${fn('sort')}((a, b) => b[1] - a[1]).${fn('slice')}(0, 5)`,
+    `  ${kw('for')} (${kw('const')} e ${kw('of')} top)`,
+    `    console.${fn('log')}(\`\${e[0].${fn('padEnd')}(10)} \${${st('"█"')}.${fn('repeat')}(e[1])} \${e[1]}\`)`,
+    `}`,
+  ];
+  const ed = place(el('div', 'mono', c), 26, 36, 512, 372); Object.assign(ed.style, { borderRadius: '12px', background: '#16141b', border: '1px solid #2c2933', overflow: 'hidden', fontSize: '11.2px', boxShadow: '0 30px 60px rgba(0,0,0,.45)' });
+  ed.innerHTML = `<div style="height:30px;background:#1e1b24;display:flex;align-items:center;padding:0 14px;color:#8d879b;font-size:12px;border-bottom:1px solid #2c2933">wordfreq.tish</div><div class="src" style="padding:10px 0"></div>`;
+  const srcEl = ed.querySelector('.src'); const srcLines = src.map((l, i) => el('div', '', srcEl, `<span style="display:inline-block;width:34px;text-align:right;color:#5a5566;padding-right:12px">${i + 1}</span>${l}`)); srcLines.forEach(d => { d.style.whiteSpace = 'pre'; d.style.lineHeight = '16.6px'; });
+  const out = place(el('div', 'mono', c), 26, 422, 512, 176); Object.assign(out.style, { borderRadius: '12px', background: '#0f0e14', border: '1px solid #2c2933', padding: '12px 16px', fontSize: '12.4px', lineHeight: '19px', whiteSpace: 'pre', color: '#d9d4e6', overflow: 'hidden' });
+  const rows = (D.rows || [['claude', 16], ['hypery', 16], ['popcraft', 13], ['tish', 13], ['dune', 12]]);
+  function bars(p) { return rows.map(([w, n], i) => { const k = Math.round(n * eo(clamp(p * 1.5 - i * .1))); return `${w.padEnd(10)} <span style="color:${accent}">${'█'.repeat(k)}</span> ${k ? n : ''}`; }).join('\n'); }
+  return (t) => {
+    setGlow(accent, t);
+    f.update(t);
+    show(ed, eo(prog(t, T.write - 200, T.write + 200)));
+    srcLines.forEach((d, i) => { d.style.opacity = t > T.write + i * 90 ? 1 : 0; });
+    let s = '';
+    if (t > T.run) s += `<span style="color:${accent}">$</span> tish run wordfreq.tish README.md\n` + bars(prog(t, T.run + 300, T.run + 1200)) + '\n';
+    if (t > T.build) { const bp = prog(t, T.build + 100, T.buildr); s += `<span style="color:${accent}">$</span> tish build wordfreq.tish -o wordfreq\n`; s += t > T.buildr ? `<span style="color:#3ddc97">✓</span> ${D.buildShort || 'native binary'}\n` : `<span style="color:var(--dim)">${'━'.repeat(Math.round(bp * 30))}${'─'.repeat(30 - Math.round(bp * 30))}</span>\n`; }
+    if (t > T.bin) s = s.split('\n').slice(-3, -1).join('\n') + `\n<span style="color:${accent}">$</span> ./wordfreq README.md\n` + bars(1);
+    out.innerHTML = s;
+    show(out, eo(prog(t, T.run - 200, T.run + 100)));
+  };
+} };
+
+// ======== Hero ========
+SCENES.hero = { dur: 16000, build() {
+  document.documentElement.style.setProperty('--accent', '#d97757');
+  const t1 = place(el('div', '', root, 'Say what you want.'), 0, 230, 1280); const t2 = place(el('div', '', root, 'Claude Code does the rest.'), 0, 320, 1280);
+  [t1, t2].forEach(e => Object.assign(e.style, { textAlign: 'center', fontSize: '76px', fontWeight: 850, letterSpacing: '-2px' }));
+  t2.style.background = 'linear-gradient(90deg,#ff5ca8,#f2a65a,#3ddc97,#4cc9f0,#b688ff)'; t2.style.webkitBackgroundClip = 'text'; t2.style.color = 'transparent';
+  const tiles = [
+    { name: 'PopCraft', what: 'Design & motion', ask: '“make a launch video”', color: '#ff5ca8' },
+    { name: 'Hypery', what: 'Images, video & music', ask: '“cover art and a lo-fi loop”', color: '#4cc9f0' },
+    { name: 'Hypery', what: 'Sign-in & AI for your app', ask: '“add login and a chat”', color: '#8b7bff' },
+    { name: 'Dune', what: 'Cloud workspaces', ask: '“run the tests in the cloud”', color: '#f2a65a' },
+    { name: 'Nihmbus', what: 'Launch posts', ask: '“draft our launch week”', color: '#3ddc97' },
+    { name: 'Tish', what: 'Native binaries', ask: '“ship it as one binary”', color: '#b688ff' },
+  ].map((d, i) => {
+    const x = 80 + (i % 3) * 384, y = 150 + Math.floor(i / 3) * 236;
+    const e = place(el('div', '', root), x, y, 360, 212); Object.assign(e.style, { borderRadius: '22px', background: `radial-gradient(120% 120% at 100% 0%, ${d.color}33, rgba(255,255,255,.03) 60%)`, border: `1px solid ${d.color}44`, padding: '22px 24px', overflow: 'hidden' });
+    e.innerHTML = `<div class="chip" style="font-size:13px"><i style="background:${d.color};box-shadow:0 0 12px ${d.color}"></i>${d.name}</div>
+      <div style="font-size:27px;font-weight:800;letter-spacing:-.5px;margin-top:16px">${d.what}</div><div style="font-size:16px;color:var(--dim);margin-top:6px">${d.ask}</div>`;
+    const art = place(el('div', '', e), 230, 120, 110, 80);
+    return { ...d, e, art, i };
+  });
+  // tile mini-animations
+  const minis = tiles.map((tl, i) => {
+    const a = tl.art; const c = tl.color; const parts = [];
+    for (let k = 0; k < 6; k++) { const p = el('div', '', a); p.style.position = 'absolute'; p.style.background = c; parts.push(p); }
+    return (t) => parts.forEach((p, k) => {
+      const ph = t / 1000 + k * .5;
+      if (i === 0) Object.assign(p.style, { left: 10 + k * 16 + 'px', top: 40 + Math.sin(ph * 3) * 18 + 'px', width: '12px', height: '12px', borderRadius: k % 2 ? '3px' : '50%', opacity: .9 });
+      if (i === 1) Object.assign(p.style, { left: 6 + k * 17 + 'px', top: 70 - (20 + Math.abs(Math.sin(ph * 2.2)) * 50) + 'px', width: '10px', height: 20 + Math.abs(Math.sin(ph * 2.2)) * 50 + 'px', borderRadius: '4px' });
+      if (i === 2) Object.assign(p.style, { left: 10 + (k % 3) * 34 + 'px', top: '30px', width: '28px', height: '28px', borderRadius: '50%', opacity: k < 3 ? .35 + .65 * (Math.floor(t / 500) % 3 === k ? 1 : 0) : 0 });
+      if (i === 3) Object.assign(p.style, { left: '6px', top: (k * 13 - (t / 40) % 13) + 'px', width: 30 + ((k * 37) % 70) + 'px', height: '6px', borderRadius: '3px', opacity: .8 });
+      if (i === 4) Object.assign(p.style, { left: 8 + (k % 3) * 34 + 'px', top: 8 + Math.floor(k / 3) * 36 + 'px', width: '28px', height: '28px', borderRadius: '6px', opacity: (Math.floor(t / 300) % 7) > k ? .95 : .2 });
+      if (i === 5) Object.assign(p.style, { left: '4px', top: 6 + k * 12 + 'px', width: (20 + ((k * 53) % 80)) * (.5 + .5 * Math.abs(Math.sin(ph))) + 'px', height: '8px', borderRadius: '3px' });
+    });
+  });
+  const hdr = place(el('div', '', root, 'Six skills for Claude Code. <span style="color:var(--dim)">Free and open source.</span>'), 0, 62, 1280);
+  Object.assign(hdr.style, { textAlign: 'center', fontSize: '34px', fontWeight: 800, letterSpacing: '-.6px' });
+  const inst = place(el('div', 'mono', root), 0, 0, 1280); const sub = place(el('div', '', root, 'Free · open source · MIT · works in any agent that reads SKILL.md'), 0, 0, 1280);
+  Object.assign(inst.style, { textAlign: 'center', fontSize: '30px', fontWeight: 600 }); Object.assign(sub.style, { textAlign: 'center', fontSize: '20px', color: 'var(--dim)' });
+  const install = '/plugin marketplace add spacedevin/claude-skills';
+  return (t) => {
+    glow.style.background = `radial-gradient(800px 600px at ${50 + Math.sin(t / 3000) * 20}% 30%, #ff5ca81c, transparent 70%), radial-gradient(700px 600px at ${30 + Math.cos(t / 2500) * 20}% 90%, #4cc9f01a, transparent 70%), radial-gradient(600px 500px at 90% 80%, #3ddc9714, transparent 70%)`;
+    // intro titles, then they slide up into a header
+    const up = eio(prog(t, 2600, 3300));
+    show(t1, eo(prog(t, 200, 800)) * (1 - up), 20); show(t2, eo(prog(t, 900, 1500)) * (1 - up), 20);
+    t1.style.transform += ` scale(${1 - up * .3})`; t2.style.transform += ` scale(${1 - up * .3})`;
+    const gridOut = eio(prog(t, 11200, 11900));
+    tiles.forEach((tl, i) => {
+      const p = back(prog(t, 3100 + i * 170, 3600 + i * 170)); tl.e.style.opacity = clamp(p) * (1 - gridOut);
+      const focus = Math.floor((t - 4600) / 1050) % 6 === i && t > 4600 && t < 11000;
+      tl.e.style.transform = `translateY(${(1 - clamp(p)) * 30 - gridOut * 20}px) scale(${(.92 + .08 * p) * (focus ? 1.04 : 1)})`;
+      tl.e.style.boxShadow = focus ? `0 20px 60px ${tl.color}44` : 'none';
+      minis[i](t);
+    });
+    show(hdr, eo(prog(t, 3000, 3500)) * (1 - gridOut), 10);
+    const ip = eo(prog(t, 11800, 12400));
+    inst.style.top = '300px'; sub.style.top = '360px';
+    const n = Math.floor(clamp((t - 12000) / 1000 * 38, 0, install.length));
+    inst.innerHTML = `<span style="color:#d97757">&gt;</span> ${esc(install.slice(0, n))}<span style="opacity:${n < install.length || Math.floor(t / 450) % 2 ? 1 : 0}">▍</span>`;
+    inst.style.opacity = ip; show(sub, eo(prog(t, 13400, 13900)));
+  };
+} };
+
+// ---------- boot ----------
+const scene = SCENES[SCENE];
+const draw = scene.build();
+window.DURATION = scene.dur;
+window.render = (t) => {
+  draw(t);
+  // fade in from black and out to black so the clip loops cleanly
+  fade.style.opacity = Math.max(1 - prog(t, 0, 350), prog(t, scene.dur - 450, scene.dur));
+};
+window.render(Number(params.get('t') || scene.dur * 0.75));
+</script>
+</body>
+</html>

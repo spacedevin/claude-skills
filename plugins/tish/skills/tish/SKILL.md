@@ -27,13 +27,14 @@ These are a summary; the guide has the details.
 - Use `let` and `const` only; there is no `var`, no hoisting and no temporal dead zone.
 - There is no `this`, `class`, `super` or prototypes. Use plain objects, plain arrays and functions.
 - Functions: `fn name(a, b) { … }`, `fn f(x) = x * 2` (single expression), arrows, `async fn` with `await`.
-- **Blocks** can use braces **or** indentation (1 tab or 2 spaces per level). Pick one and be consistent. Mixed indentation changes what the code means.
+- **Always use braces** for blocks, and parentheses around conditions: `if (c) { … }`. Indentation-based blocks don't work in 4.2.x: a braceless `fn` body swallows the rest of the file.
+- Keywords can't follow `.`: write `Symbol["for"](k)`, not `Symbol.for(k)`. There's no destructuring in `for…of` heads; use `for (const e of xs) { let k = e[0] }`.
 - If the top level declares `fn main()` and never calls it, Tish calls it automatically.
 - **I/O is feature-gated.** `http` (fetch, serve, Promise, timers), `fs`, `process` and `regex` are opt-in. A binary only has the capabilities it was built with (`--feature`).
 - Types are optional TypeScript-style annotations, checked gradually (`tish build --check warn|error`). On the native Rust backend they also make code faster: typed `number[]` becomes `Vec<f64>`, for example.
 - `import { x } from 'tish:fs'` for native modules. `cargo:<crate>` imports work on the Rust native backend only.
 
-**When the guide and the installed `tish` disagree, the binary wins.** The guide's "Omitted" list can lag behind releases (for example, `Map` works in 4.x). Check with a two-line `tish run` before relying on, or avoiding, a feature.
+**When the guide and the installed `tish` disagree, the binary wins.** Guides can lag behind releases (older copies say `Map`, `Set`, `delete` and `for..in` are missing; they all work in 4.x). Check with a two-line `tish run` before relying on, or avoiding, a feature.
 
 ## 3. Install
 
@@ -70,7 +71,7 @@ Other tools: `tish-fmt` (formatter; it drops comments, so ask before reformattin
 
 ## 5. Workflow
 1. Fetch and read the guide (section 1).
-2. Look at the project: `package.json` (its `tish` field holds `module` and `rustDependencies`), existing `.tish` files and tests. Copy their style, including braces vs indentation.
+2. Look at the project: `package.json` (its `tish` field holds `module` and `rustDependencies`), existing `.tish` files and tests. Copy their style.
 3. Write small pieces and run them right away with `tish run`. Add tests in `*.test.tish` and run `tish test`.
 4. For shipping, use `tish build` with the smallest set of `--feature` capabilities the program needs. Then run the binary to confirm it behaves the same as `tish run`.
 5. If behavior differs between `run` and `build` (interpreter/VM vs native), say so and narrow it down with `--no-optimize` / `TISH_NO_OPTIMIZE=1` and `tish dump-ast`.
@@ -90,7 +91,8 @@ Read each repo's README before using its API; the language guide doesn't cover i
 |---|---|
 | `undefined` is not defined, or `this` errors | JS habits. Use `null`, and plain objects instead of classes. |
 | `fetch`/`serve`/`readFile` missing in the built binary | It was built without `--feature http` / `fs`. |
-| Wrong nesting or odd block behavior | Indentation-based blocks. Use braces, or check with `TISH_IGNORE_INDENT=1` / `tish dump-ast --ignore-indent`. |
+| Wrong nesting or odd block behavior | Indentation-based blocks. Use braces everywhere, and check with `tish dump-ast`. |
+| `tish run` works but `tish build` fails or behaves differently | Backend difference: for example, regex literals can break the native build, and `argv` indexes differ between `run` and a built binary. Narrow it down with a tiny repro, and work around it, e.g. scan characters instead of using a regex. |
 | `cargo:` import fails | It only works with `--target native --native-backend rust`, and needs `package.json` → `tish.rustDependencies`. |
 | Tests pass with `node` but fail with `tish test` | `tish test` runs the Tish VM, not JavaScript. |
 | The guide says a feature doesn't exist | Check with `tish run`; the guide may be stale. |
