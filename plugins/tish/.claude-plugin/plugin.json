@@ -1,0 +1,10 @@
+{
+  "name": "tish",
+  "version": "1.0.0",
+  "description": "Write, run, test and build Tish (tishlang.com), the JS/TS-like language that runs interpreted or compiles to native binaries, WASM and JS. Pulls the canonical language guide before writing code.",
+  "author": { "name": "Space Devin", "url": "https://github.com/spacedevin" },
+  "homepage": "https://tishlang.com",
+  "repository": "https://github.com/spacedevin/claude-skills",
+  "license": "MIT",
+  "keywords": ["tish", "tishlang", "programming-language", "rust", "wasm", "native", "compiler"]
+}

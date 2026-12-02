@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "spacedevin",
-  "description": "Claude Code skills for PopCraft (design and motion), Dune (IDE and cloud workspaces), Hypery (sign-in, AI and billing backend) and Nihmbus (marketing posts and project ops).",
+  "description": "Claude Code skills for PopCraft (design and motion), Dune (IDE and cloud workspaces), Hypery (sign-in, AI and billing backend) Nihmbus (marketing posts and project ops) and Tish (the language).",
   "owner": {
     "name": "Space Devin",
     "url": "https://github.com/spacedevin"
@@ -34,6 +34,13 @@
       "description": "Draft, file and schedule marketing posts (X, LinkedIn, dev.to, Product Hunt, TikTok and any site), and organize Nihmbus projects, tickets, docs and contacts.",
       "category": "productivity",
       "homepage": "https://nihmbus.ai"
+    },
+    {
+      "name": "tish",
+      "source": "./plugins/tish",
+      "description": "Write, run, test and build Tish, the JS/TS-like language that runs interpreted or compiles to native binaries, WASM and JS. Pulls the canonical language guide before writing code.",
+      "category": "development",
+      "homepage": "https://tishlang.com"
     }
   ]
 }
