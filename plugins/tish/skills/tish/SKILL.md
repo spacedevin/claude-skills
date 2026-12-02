@@ -20,20 +20,22 @@ Then **Read the guide** (about 37 KB). At minimum, read these sections: Syntax (
 
 If the download fails (offline), use the cached copy if there is one, or read https://tishlang.com/docs. Tell the user you're working without the guide.
 
-## 2. Ground rules that trip people up
-These are a summary; the guide has the details.
-- `null` only, no `undefined`. `typeof null` is `"null"`, and `?.` returns `null`.
-- Use `===` and `!==` only.
-- Use `let` and `const` only; there is no `var`, no hoisting and no temporal dead zone.
-- There is no `this`, `class`, `super` or prototypes. Use plain objects, plain arrays and functions.
-- Functions: `fn name(a, b) { … }`, `fn f(x) = x * 2` (single expression), arrows, `async fn` with `await`.
-- **Always use braces** for blocks, and parentheses around conditions: `if (c) { … }`. Up to 4.2.x, indentation-based blocks don't work (a braceless `fn` body swallows the rest of the file) and keywords can't follow `.` (write `Symbol["for"](k)`); [tishlang/tish#798](https://github.com/tishlang/tish/pull/798) fixes both. `for…of` heads can't destructure (use `for (const e of xs) { let k = e[0] }`), and `switch` cases don't fall through: that's Tish, not a bug.
-- If the top level declares `fn main()` and never calls it, Tish calls it automatically.
-- **I/O is feature-gated.** `http` (fetch, serve, Promise, timers), `fs`, `process` and `regex` are opt-in. A binary only has the capabilities it was built with (`--feature`).
-- Types are optional TypeScript-style annotations, checked gradually (`tish build --check warn|error`). On the native Rust backend they also make code faster: typed `number[]` becomes `Vec<f64>`, for example.
-- `import { x } from 'tish:fs'` for native modules. `cargo:<crate>` imports work on the Rust native backend only.
+## 2. The language at a glance
+A summary; the guide has the details.
+- **Values:** numbers, strings, booleans, `null` (there is no `undefined`; `typeof null` is `"null"`), arrays, plain objects, functions, `Symbol`. `?.` and `??` work on `null`.
+- **Bindings:** `let` and `const` only. A write to a `const` throws a `TypeError`.
+- **Equality:** `===` and `!==` only.
+- **Functions:** `fn name(a, b) { … }`, `fn f(x) = x * 2` (single expression), arrows, default and rest parameters, destructured parameters. `async fn` with `await`; calling one returns a `Promise`. A top-level `fn main()` that is never called runs automatically.
+- **Objects:** plain objects and arrays, no `class`, `this` or prototypes. Keys and property names can be any identifier, keywords included: `p.catch(f)`, `set.delete(x)`, `Symbol.for(k)`, `{ default: 1 }`.
+- **Blocks:** `{ … }` or indentation (a body indented under its header, ending at the first line indented less). Conditions take parentheses: `if (c) { … }`.
+- **Control flow:** `if`/`else`, `while`, `do`/`while`, C-style `for`, `for (const x of …)` over arrays, strings, Map/Set and iterators, `for…in`, `switch` (each `case` runs only its own body; there is no fall-through), `try`/`catch`/`finally`, `throw`.
+- **Operators:** the usual arithmetic, `**`, bitwise (32-bit), `?:`, `??`, `?.` (member, index and call), compound assignment, prefix and postfix `++`/`--`.
+- **Builtins:** `console`, `Math`, `JSON`, `Date`, `Map`/`Set` (with `forEach` and iteration), `Promise`, `RegExp` (ECMAScript syntax: named groups, lookbehind, `replace` with `$1`/`$<name>`/`$&`), typed arrays, `setTimeout`/`setInterval`. Pending timers and promise handlers finish before the program exits.
+- **Capabilities are opt-in:** `http` (fetch, serve, timers), `fs`, `process` (`process.args` is the user's arguments on every backend) and `regex`. A binary only has the capabilities it was built with (`--feature`), and a build that uses one it doesn't have stops with an error naming the flag.
+- **Types:** optional TypeScript-style annotations, checked gradually (`--check warn|error`). On the native Rust backend they also make code faster: typed `number[]` becomes `Vec<f64>`.
+- **Modules:** `import`/`export`; `import { x } from 'tish:fs'` for built-in modules; `cargo:<crate>` imports on the Rust native backend.
 
-**When the guide and the installed `tish` disagree, the binary wins.** Guides can lag behind releases (older copies say `Map`, `Set`, `delete` and `for..in` are missing; they all work in 4.x). Check with a two-line `tish run` before relying on, or avoiding, a feature.
+**When the guide and the installed `tish` disagree, the binary wins.** Check a feature with a two-line `tish run` before relying on it or avoiding it.
 
 ## 3. Install
 
@@ -90,8 +92,8 @@ Read each repo's README before using its API; the language guide doesn't cover i
 |---|---|
 | `undefined` is not defined, or `this` errors | JS habits. Use `null`, and plain objects instead of classes. |
 | `fetch`/`serve`/`readFile` missing in the built binary | It was built without `--feature http` / `fs`. |
-| Wrong nesting or odd block behavior | Indentation-based blocks. Use braces everywhere, and check with `tish dump-ast`. |
-| `tish run` works but `tish build` fails or behaves differently | Backend difference: for example, up to 4.2.x, regex literals can break the native build; `argv` indexes differ between `run` and a built binary (later versions add `process.args`, the same everywhere). Narrow it down with a tiny repro, and work around it, e.g. scan characters instead of using a regex. |
+| Wrong nesting or odd block behavior | Check the indentation of braceless bodies, or use braces; `tish dump-ast` shows the blocks. |
+| `tish run` works but `tish build` fails or behaves differently | A missing `--feature`, or `process.argv` (it has the script path under `tish run` but not in a binary; use `process.args`). Otherwise narrow it down with a tiny repro and `--no-optimize`. |
 | `cargo:` import fails | It only works with `--target native --native-backend rust`, and needs `package.json` → `tish.rustDependencies`. |
 | Tests pass with `node` but fail with `tish test` | `tish test` runs the Tish VM, not JavaScript. |
 | The guide says a feature doesn't exist | Check with `tish run`; the guide may be stale. |
