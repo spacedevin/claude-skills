@@ -14,7 +14,7 @@ GUIDE=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/tish/scripts/fetch-guide.sh")   # or 
 echo "$GUIDE"
 ```
 
-The script downloads the official guide for LLMs and caches it for 24 hours (`--force` refreshes it). It tries, in order: `https://tishlang.com/llms-full.txt`, then `https://tishlang.com/llms.txt`, then `docs/LANGUAGE.md` from github.com/tishlang/tish (described there as the "canonical spec for tools and LLMs"). The first line of the file names its source.
+The script downloads `docs/LANGUAGE.md` from github.com/tishlang/tish, the language's canonical spec for tools and LLMs, and caches it for 24 hours (`--force` refreshes it). The first line of the file names its source.
 
 Then **Read the guide** (about 37 KB). At minimum, read these sections: Syntax (compact), Semantics, Builtins, Feature flags, CLI, Testing and "Omitted vs typical JS". Read the HTTP, native UI or platform-resolution sections when the task touches them. Never write Tish from memory of JavaScript.
 
@@ -31,7 +31,7 @@ A summary; the guide has the details.
 - **Control flow:** `if`/`else`, `while`, `do`/`while`, C-style `for`, `for (const x of …)` over arrays, strings, Map/Set and iterators, `for…in`, `switch` (each `case` runs only its own body; there is no fall-through), `try`/`catch`/`finally`, `throw`.
 - **Operators:** the usual arithmetic, `**`, bitwise (32-bit), `?:`, `??`, `?.` (member, index and call), compound assignment, prefix and postfix `++`/`--`.
 - **Builtins:** `console`, `Math`, `JSON`, `Date`, `Map`/`Set` (with `forEach` and iteration), `Promise`, `RegExp` (ECMAScript syntax: named groups, lookbehind, `replace` with `$1`/`$<name>`/`$&`), typed arrays, `setTimeout`/`setInterval`. Pending timers and promise handlers finish before the program exits.
-- **Capabilities are opt-in:** `http` (fetch, serve, timers), `fs`, `process` (`process.args` is the user's arguments on every backend) and `regex`. A binary only has the capabilities it was built with (`--feature`), and a build that uses one it doesn't have stops with an error naming the flag.
+- **Capabilities are opt-in:** `http` (fetch, serve), `timers` (`setTimeout`, `setInterval`), `fs`, `process` (`process.args` is the user's arguments on every backend), `regex`, `ws` and `tty`; `tish build --help` lists them all. A binary only has the capabilities it was built with (`--feature`), and a build that uses one it doesn't have stops with an error naming the flag.
 - **Types:** optional TypeScript-style annotations, checked gradually (`--check warn|error`). On the native Rust backend they also make code faster: typed `number[]` becomes `Vec<f64>`.
 - **Modules:** `import`/`export`; `import { x } from 'tish:fs'` for built-in modules; `cargo:<crate>` imports on the Rust native backend.
 
@@ -60,7 +60,7 @@ tish test ./pkg -t "adds" --bail
 tish build main.tish -o app              # standalone native binary (default: --target native --native-backend rust)
 tish build main.tish -o app --feature http --feature fs   # link only the capabilities you need
 tish build main.tish -o app --native-backend cranelift    # or llvm
-tish build main.tish -o out --target wasm|wasi|js|bytecode
+tish build main.tish -o out --target wasm|wasi|js|bytecode   # wasm needs `rustup target add wasm32-unknown-unknown` and a wasm-bindgen-cli matching the crate (its error names the version)
 tish build main.tish -o out --target js --format esm --types   # ES modules + .d.ts for Vite/TypeScript projects
 tish build main.tish --check error       # fail the build on type errors
 tish dump-ast main.tish

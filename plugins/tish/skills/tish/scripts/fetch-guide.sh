@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download the Tish language guide for LLMs and print the local path.
 # Cached for 24h in ${TISH_GUIDE_DIR:-~/.cache/tish-skill}. Pass --force to refresh.
-# Order: tishlang.com/llms-full.txt -> tishlang.com/llms.txt -> docs/LANGUAGE.md on GitHub.
+# Source: docs/LANGUAGE.md on GitHub, the canonical spec for tools and LLMs.
 set -euo pipefail
 dir="${TISH_GUIDE_DIR:-$HOME/.cache/tish-skill}"
 out="$dir/tish-guide.md"
@@ -12,8 +12,6 @@ if [ "${1:-}" != "--force" ] && [ -s "$out" ] && [ -n "$(find "$out" -mmin -1440
 fi
 
 sources=(
-  "https://tishlang.com/llms-full.txt"
-  "https://tishlang.com/llms.txt"
   "https://raw.githubusercontent.com/tishlang/tish/main/docs/LANGUAGE.md"
 )
 tmp="$out.tmp"
